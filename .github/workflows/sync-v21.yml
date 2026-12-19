@@ -1,0 +1,77 @@
+name: Sync RICOCORE v2.1.0
+
+on:
+  push:
+    paths:
+      - '.release-trigger'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Pull v2.1.0 source and commit it
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/ricocore-src.zip "https://ricocore-0k8qnl-preview.freebuff.site/download/source"
+          rm -rf /tmp/ricocore-src && mkdir -p /tmp/ricocore-src
+          unzip -q /tmp/ricocore-src.zip -d /tmp/ricocore-src
+          rsync -a --delete --exclude '.git' --exclude '.github' /tmp/ricocore-src/ ./
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- ':!.github'
+          if git diff --cached --quiet; then
+            echo "No source changes to commit."
+          else
+            git commit -m "RICOCORE v2.1.0 — Impact: effects and animation pass"
+            git push origin HEAD:main
+          fi
+          sha256sum dist/Ricocore-v2.1.0.apk
+
+      - name: Write release notes
+        run: |
+          cat > /tmp/notes.md <<'EOF'
+          RICOCORE v2.1.0 "Impact" is a full effects and animation pass.
+
+          **Orbs and bricks**
+          - Comet ribbons behind every orb (longer in Overdrive), plus speed rays and shed sparks
+          - Tumbling shard debris, speed rays and layered shockwaves when bricks break
+          - Camera punch and stronger screen shake on big hits, Supernova, boss kills and lost hearts
+          - Bricks snap in one by one at sector start and recoil when hit
+
+          **Field and core**
+          - Core afterimages, contact squash, thruster sparks, orbiting launch satellites and an Overdrive flame aura
+          - Drifting aurora bands, shooting stars, rail energy pulses, breathing pickups, rotating hazard spikes
+          - Rising embers and flowing edge dashes during Overdrive; pulsing warning at one heart
+
+          **HUD and menus**
+          - Rolling score counter, heart and shard pops, bouncing combo readout, spinning Overdrive dial
+          - Banners land with energy lines, expanding tracking and a chromatic split
+          - UI flashes and zoom on run start and draft picks; card cascades in Hangar, Lab and Help
+          - Score slam and staggered stats on the run-over screen; logo sheen, circling emblem dots, Daily Run shimmer
+          - Respects the system "reduce motion" setting on the title and menus
+
+          Install: download `Ricocore-v2.1.0.apk` below (Android 8.0+, works offline). It installs over v1.0.0 and v2.0.0 (same signing key, versionCode 3).
+
+          SHA-256: `e8baf64fad2b439946238e7fe567f9f961e724fe77e50014914f7c434c9164ee`
+          EOF
+
+      - name: Publish release v2.1.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view v2.1.0 >/dev/null 2>&1; then
+            gh release upload v2.1.0 dist/Ricocore-v2.1.0.apk --clobber
+          else
+            gh release create v2.1.0 dist/Ricocore-v2.1.0.apk --target main --title "RICOCORE v2.1.0 — Impact" --notes-file /tmp/notes.md
+          fi
