@@ -1,0 +1,14 @@
+{
+  "name": "ricocore",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "RICOCORE — a neon roguelite brick-breaker for Android. One thumb. Endless ricochets. Pure overdrive.",
+  "scripts": {
+    "serve": "node scripts/serve.mjs",
+    "test": "node --test tests/engine.test.mjs",
+    "check": "node --check web/js/data.js && node --check web/js/engine.js && node --check web/js/storage.js && node --check web/js/audio.js && node --check web/js/renderer.js && node --check web/js/app.js && node --test tests/engine.test.mjs",
+    "apk": "bash scripts/build-apk.sh"
+  },
+  "license": "MIT"
+}

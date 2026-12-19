@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#050713">
+  <meta name="color-scheme" content="dark">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="description" content="RICOCORE — a neon roguelite brick-breaker. One thumb. Endless ricochets. Pure overdrive.">
+  <title>RICOCORE</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23060919'/%3E%3Ccircle cx='32' cy='25' r='11' fill='%2342f5ff'/%3E%3Crect x='12' y='42' width='40' height='9' rx='4.5' fill='%237c5cff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app" class="app" data-screen="title">
+  <canvas id="game" aria-label="RICOCORE game field"></canvas>
+  <div class="screen-fx" aria-hidden="true"></div>
+
+  <div id="ui">
+    <!-- ============================== TITLE ============================== -->
+    <section id="screen-title" class="screen screen-title is-active" data-screen="title" aria-label="Main menu">
+      <header class="title-top">
+        <span class="micro brand-micro">RICOCORE <i>//</i> V1.0</span>
+        <button id="btn-master-audio" class="icon-pill" type="button" aria-label="Mute sound">
+          <span id="master-audio-icon" class="icon"></span>
+        </button>
+      </header>
+
+      <div class="title-hero">
+        <div class="emblem" aria-hidden="true">
+          <span class="emblem-halo"></span>
+          <span class="emblem-ring ring-a"></span>
+          <span class="emblem-ring ring-b"></span>
+          <span class="emblem-ring ring-c"></span>
+          <span class="emblem-orbit"><i></i></span>
+          <span class="emblem-orb"></span>
+          <span class="emblem-core"><i></i></span>
+          <span class="emblem-floor"></span>
+        </div>
+        <h1 class="logo" aria-label="RICOCORE">
+          <span class="logo-rico">RICO</span><span class="logo-core">CORE</span>
+        </h1>
+        <p class="tagline">ONE MORE BREAK<span>.</span></p>
+      </div>
+
+      <div class="title-panel">
+        <div class="record-row">
+          <div class="record"><span class="micro">BEST SCORE</span><strong id="title-best">0</strong></div>
+          <div class="record"><span class="micro">BEST SECTOR</span><strong id="title-sector">—</strong></div>
+          <div class="record"><span class="micro">SHARDS</span><strong id="title-shards" class="cyan">0</strong></div>
+        </div>
+
+        <button id="btn-play" class="btn btn-primary btn-play" type="button">
+          <span id="play-icon" class="icon btn-play-icon"></span>
+          <span class="btn-play-text"><span>PLAY</span><small id="play-core-label">NOVA CORE</small></span>
+          <span class="btn-play-arrow" aria-hidden="true">›</span>
+        </button>
+
+        <div class="title-menu">
+          <button class="btn btn-ghost" type="button" data-open="hangar"><span>HANGAR</span><small>CORES</small></button>
+          <button class="btn btn-ghost" type="button" data-open="lab"><span>LAB</span><small>UPGRADES</small></button>
+          <button class="btn btn-ghost" type="button" data-open="help"><span>HOW TO</span><small>PLAY</small></button>
+        </div>
+      </div>
+
+      <footer class="title-foot micro">OFFLINE <i>·</i> NO ADS <i>·</i> NO ACCOUNTS</footer>
+    </section>
+
+    <!-- ============================== HANGAR ============================== -->
+    <section id="screen-hangar" class="screen screen-sheet" data-screen="hangar" aria-label="Hangar" aria-hidden="true">
+      <header class="sheet-head">
+        <button class="btn-back" type="button" data-back aria-label="Back" id="hangar-back"></button>
+        <div class="sheet-title"><span class="micro">SELECT YOUR CORE</span><h2>HANGAR</h2></div>
+        <div class="wallet"><span class="gem"></span><strong id="hangar-shards">0</strong></div>
+      </header>
+      <div class="sheet-scroll">
+        <p class="sheet-lead">Each core changes how the game feels. Unlock new cores with shards earned in any run.</p>
+        <div id="core-list" class="core-list"></div>
+      </div>
+    </section>
+
+    <!-- ============================== LAB ============================== -->
+    <section id="screen-lab" class="screen screen-sheet" data-screen="lab" aria-label="Lab" aria-hidden="true">
+      <header class="sheet-head">
+        <button class="btn-back" type="button" data-back aria-label="Back" id="lab-back"></button>
+        <div class="sheet-title"><span class="micro">PERMANENT BOOSTS</span><h2>THE LAB</h2></div>
+        <div class="wallet"><span class="gem"></span><strong id="lab-shards">0</strong></div>
+      </header>
+      <div class="sheet-scroll">
+        <p class="sheet-lead">Spend shards on permanent upgrades. They apply to every future run, with every core.</p>
+        <div id="perk-list" class="perk-list"></div>
+      </div>
+    </section>
+
+    <!-- ============================== HELP ============================== -->
+    <section id="screen-help" class="screen screen-sheet" data-screen="help" aria-label="How to play" aria-hidden="true">
+      <header class="sheet-head">
+        <button class="btn-back" type="button" data-back aria-label="Back" id="help-back"></button>
+        <div class="sheet-title"><span class="micro">FIELD MANUAL</span><h2>HOW TO PLAY</h2></div>
+        <div class="wallet wallet-ghost" aria-hidden="true"></div>
+      </header>
+      <div class="sheet-scroll">
+        <div class="help-grid">
+          <article class="help-card">
+            <span class="help-num">01</span>
+            <div class="help-icon" id="help-icon-move"></div>
+            <h3>MOVE</h3>
+            <p>Drag anywhere in the lower field to slide your core. Meet the orb with the core to send it back up.</p>
+          </article>
+          <article class="help-card">
+            <span class="help-num">02</span>
+            <div class="help-icon" id="help-icon-aim"></div>
+            <h3>AIM</h3>
+            <p>While the orb waits on your core, drag in the upper field and release to launch. The dotted line shows where it will bounce.</p>
+          </article>
+          <article class="help-card">
+            <span class="help-num">03</span>
+            <div class="help-icon" id="help-icon-chain"></div>
+            <h3>CHAIN</h3>
+            <p>Break bricks quickly to build a combo. Every 5 hits raises your multiplier. If the timer empties, the chain resets.</p>
+          </article>
+          <article class="help-card">
+            <span class="help-num">04</span>
+            <div class="help-icon" id="help-icon-od"></div>
+            <h3>OVERDRIVE</h3>
+            <p>Hits charge the OD button. Tap it when it says GO. Overdrive doubles damage and score, pierces bricks, and burns boss fire.</p>
+          </article>
+        </div>
+        <div class="help-notes">
+          <h3>KNOW THE FIELD</h3>
+          <ul>
+            <li><i class="dot dot-cyan"></i><b>Crystals</b> drop shards. Catch them with your core.</li>
+            <li><i class="dot dot-orange"></i><b>Armored bricks</b> take two hits. <b>Bombs</b> blast their neighbours.</li>
+            <li><i class="dot dot-pink"></i><b>Every fifth sector</b> is a boss. Hit the boss, swat its fire, and survive phase two.</li>
+            <li><i class="dot dot-lime"></i><b>Every cleared sector</b> lets you draft one of three mutations. Build something broken.</li>
+          </ul>
+        </div>
+        <div class="help-actions">
+          <button class="btn btn-ghost btn-small" type="button" id="btn-reset">RESET PROGRESS</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== DRAFT ============================== -->
+    <section id="screen-draft" class="screen screen-modal" data-screen="draft" aria-label="Choose an upgrade" aria-hidden="true">
+      <div class="draft-wrap">
+        <header class="draft-head">
+          <span class="micro" id="draft-kicker">SECTOR 01 CLEARED</span>
+          <h2>CHOOSE A <em>MUTATION</em></h2>
+          <p id="draft-sub">Pick one. It stays with you for the rest of this run.</p>
+        </header>
+        <div id="draft-cards" class="draft-cards"></div>
+      </div>
+    </section>
+
+    <!-- ============================== PAUSE ============================== -->
+    <section id="screen-pause" class="screen screen-modal" data-screen="pause" aria-label="Paused" aria-hidden="true">
+      <div class="modal-panel pause-panel">
+        <span class="micro">RUN ON HOLD</span>
+        <h2>PAUSED</h2>
+        <div class="pause-stats">
+          <div><span class="micro">SCORE</span><b id="pause-score">0</b></div>
+          <div><span class="micro">SECTOR</span><b id="pause-sector">01</b></div>
+        </div>
+        <button class="btn btn-primary" type="button" id="btn-resume">RESUME</button>
+        <div class="toggle-row">
+          <button class="toggle" type="button" id="toggle-sfx"><span>SOUND FX</span><b>ON</b></button>
+          <button class="toggle" type="button" id="toggle-music"><span>MUSIC</span><b>ON</b></button>
+        </div>
+        <button class="btn btn-ghost btn-small" type="button" id="btn-restart-run">RESTART RUN</button>
+        <button class="btn btn-text" type="button" id="btn-quit-run">QUIT TO MENU</button>
+      </div>
+    </section>
+
+    <!-- ============================== GAME OVER ============================== -->
+    <section id="screen-gameover" class="screen screen-modal" data-screen="gameover" aria-label="Run over" aria-hidden="true">
+      <div class="modal-panel over-panel">
+        <span class="micro" id="over-kicker">RUN TERMINATED</span>
+        <h2 id="over-title">CORE LOST</h2>
+        <div class="over-score">
+          <span class="micro">FINAL SCORE</span>
+          <strong id="over-score">0</strong>
+          <span id="over-best" class="new-best">NEW BEST</span>
+        </div>
+        <div class="over-stats">
+          <div><span class="micro">SECTOR</span><b id="over-sector">1</b></div>
+          <div><span class="micro">BEST CHAIN</span><b id="over-combo">0</b></div>
+          <div><span class="micro">BRICKS</span><b id="over-bricks">0</b></div>
+          <div><span class="micro">SHARDS</span><b id="over-shards" class="cyan">+0</b></div>
+        </div>
+        <div id="over-build" class="over-build" aria-label="Mutations collected"></div>
+        <button class="btn btn-primary" type="button" id="btn-redeploy">REDEPLOY</button>
+        <div class="over-row">
+          <button class="btn btn-ghost btn-small" type="button" id="btn-over-hangar">HANGAR</button>
+          <button class="btn btn-ghost btn-small" type="button" id="btn-over-menu">MAIN MENU</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+</div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
