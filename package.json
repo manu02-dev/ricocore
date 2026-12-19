@@ -1,6 +1,6 @@
 {
   "name": "ricocore",
-  "version": "1.0.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "description": "RICOCORE — a neon roguelite brick-breaker for Android. One thumb. Endless ricochets. Pure overdrive.",

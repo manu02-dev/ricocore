@@ -10,7 +10,7 @@ Fully offline. No accounts, no ads, no analytics, no nonsense.
 
 **Fastest way on your phone:** open the download page at **[ricocore-0k8qnl-preview.freebuff.site/download](https://ricocore-0k8qnl-preview.freebuff.site/download)** and tap **Download APK**.
 
-Prefer this repo? Grab **[dist/Ricocore-v2.0.0.apk](dist/Ricocore-v2.0.0.apk)** directly (1.1 MB, SHA-256 `57808f35d2c731708a9e0ce0d1d5775690f724460c5c1667ce6248d6da36b92c`).
+Prefer this repo? Grab **[dist/Ricocore-v2.1.0.apk](dist/Ricocore-v2.1.0.apk)** directly (1.1 MB, SHA-256 `e8baf64fad2b439946238e7fe567f9f961e724fe77e50014914f7c434c9164ee`).
 
 1. Tap **Download APK**. If Chrome warns about this file type, choose **Download anyway**.
 2. Open the downloaded file. When Android asks, allow your browser to install unknown apps, then tap **Install**.
@@ -40,6 +40,18 @@ The app requests only the **Vibrate** permission for haptics. It has no internet
 - **Sector modifiers** start at sector 3 and rotate: Surge Storm (faster Overdrive charge), Rush Hour (faster orbs, +15% score), Shard Rain (+50% shards), Fury (richer combos, faster decay), Glass Field (weaker armor, +10% score).
 - **Bosses** get new attack patterns with every tier: straight volleys, aim-leading shots and three-way spreads, all faster in phase two.
 
+## What is new in 2.1.0 — Impact
+
+- **Comet orb trails** — every orb leaves a tapered, glowing ribbon that grows longer in Overdrive, with speed rays and shed sparks.
+- **Chunkier breaks** — broken bricks throw tumbling shards, speed rays, layered shockwaves and score pop-ups. Bigger combos hit harder.
+- **Camera punch and screen shake** — breaks, blasts, Supernova, boss kills and lost hearts kick the camera and rattle the field.
+- **Sector pop-in** — bricks snap into place one by one when a sector starts, and recoil when they are hit.
+- **Livelier core** — the core leaves afterimage streaks, bends on contact, throws thruster sparks, and wears a flame aura in Overdrive.
+- **Richer field** — drifting aurora bands, shooting stars, moving energy pulses on the rails, breathing pickups, rotating hazard spikes, and rising embers in Overdrive.
+- **Smarter HUD** — rolling score counter, heart and shard pops, a bouncing combo readout, a spinning Overdrive dial, and banners that land with a light burst.
+- **New UI motion** — a flash and zoom on run start and draft picks, card cascades in the Hangar, Lab and Help sheets, a slamming score on the run-over screen, logo sheen, circling emblem dots and a Daily Run shimmer.
+- **Effects keep playing behind menus** so drafts, pause and the run-over screen feel alive. Title and menu motion turns off with the system "reduce motion" setting.
+
 ## What is inside
 
 - **6 cores, each a different game**
@@ -59,7 +71,7 @@ The app requests only the **Vibrate** permission for haptics. It has no internet
 ## Tech
 
 - **Engine** — zero-dependency deterministic JavaScript (`web/js/engine.js`). All physics, bosses, drafting, and scoring are pure logic that runs headless in Node.
-- **Renderer** — Canvas 2D (`web/js/renderer.js`) with parallax starfield, glow, trails, particles, screen shake, and a live attract-mode menu backdrop.
+- **Renderer** — Canvas 2D (`web/js/renderer.js`) with parallax starfield, comet ribbons, shard debris, layered shockwaves, speed rays, camera punch, screen shake, and a live attract-mode menu backdrop.
 - **UI** — plain HTML/CSS screens with bundled Chakra Petch and Outfit fonts, so the app works with no network.
 - **Android shell** — a small Java WebView activity (`android/app/src/main/java/io/ricocore/app/MainActivity.java`) that serves the bundled game from a local virtual HTTPS origin with `WebViewAssetLoader`. No network permission, no external navigation, no file access.
 - **Progression** — saved locally in `localStorage` as a validated versioned profile.
@@ -106,7 +118,7 @@ cd android
 # APK lands at android/app/build/outputs/apk/release/app-release.apk
 ```
 
-Or run `npm run apk` from the repo root to build and copy the signed APK into `dist/Ricocore-v2.0.0.apk`. If your SDK lives somewhere non-standard, set `ANDROID_HOME`.
+Or run `npm run apk` from the repo root to build and copy the signed APK into `dist/Ricocore-v2.1.0.apk`. If your SDK lives somewhere non-standard, set `ANDROID_HOME`.
 
 ## Signing
 

@@ -461,6 +461,8 @@ function startRun(coreId = profile.selectedCore, opts = {}) {
   audio.setIntensity(1);
   audio.sfx('start');
   haptic(18);
+  renderer.addFlash(0.24, '#9ff8ff');
+  renderer.addZoom(0.022, layout.W / 2, layout.coreY);
   state.game.newRun();
   state.hint = firstTime ? 'DRAG TO MOVE  ·  SWIPE UP TO AIM & LAUNCH' : 'SWIPE UP TO AIM & LAUNCH';
 }
@@ -643,6 +645,8 @@ function chooseDraft(id) {
   audio.unlock();
   audio.sfx('card');
   haptic(16);
+  renderer.addFlash(0.1, '#9ff8ff');
+  renderer.addZoom(0.018);
   state.draftCards = [];
   state.game.chooseUpgrade(id);
 }
@@ -993,7 +997,7 @@ function frame(ts) {
     }
     renderer.draw(game, {
       mode: 'game',
-      dt: live ? dt : 0,
+      dt,
       aiming: state.pointer.mode === 'aim',
       hint: getHint(),
     });

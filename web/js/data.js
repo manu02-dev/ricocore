@@ -1,6 +1,6 @@
 // RICOCORE — game data. Pure data only so it can be tested in Node.
 
-export const VERSION = '2.0.0';
+export const VERSION = '2.1.0';
 export const WORLD_WIDTH = 400;
 export const GRID = Object.freeze({
   cols: 7,
