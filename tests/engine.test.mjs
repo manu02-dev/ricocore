@@ -5,7 +5,7 @@ import { Game, mulberry32 } from '../web/js/engine.js';
 import { UPGRADES, CORES, PERKS, getSectorBlueprint, getCore, NORMAL_LAYOUTS, BRICK_W, BRICK_H } from '../web/js/data.js';
 import {
   defaultProfile, normalizeProfile, loadProfile, saveProfile, unlockCore, selectCore,
-  buyPerk, perkCost, applyRunResult, PROFILE_KEY,
+  buyPerk, perkCost, applyRunResult, PROFILE_KEY, dailyBest, applyDailyResult,
 } from '../web/js/storage.js';
 
 const makeGame = (opts = {}) => new Game({ coreId: 'nova', seed: 12345, onEvent: () => {}, ...opts });
@@ -33,13 +33,20 @@ test('sector blueprints are well formed through 60 levels', () => {
       assert.equal(bp.rows[0][4], '.');
       assert.equal(bp.rows[1][3], '.');
     } else {
-      assert.ok(bp.rows.some((r) => /[#ACB]/.test(r)));
+      assert.ok(bp.rows.some((r) => /[#ACBMTR]/.test(r)));
     }
   }
   assert.equal(getSectorBlueprint(1).id, 'first_light');
   assert.equal(getSectorBlueprint(5).isBoss, true);
-  assert.equal(getSectorBlueprint(NORMAL_LAYOUTS.length + 3).id, 'first_light');
-  assert.equal(getSectorBlueprint(12).id, 'first_light');
+  // The layout cycle repeats cleanly once every layout has been used.
+  assert.equal(getSectorBlueprint(NORMAL_LAYOUTS.length + 5).id, 'first_light');
+  // Modifiers start at sector 3, rotate, and stay off boss sectors.
+  assert.equal(getSectorBlueprint(1).modifier, null);
+  assert.equal(getSectorBlueprint(2).modifier, null);
+  assert.equal(getSectorBlueprint(3).modifier, 'surge');
+  assert.ok(getSectorBlueprint(4).modifier);
+  assert.equal(getSectorBlueprint(5).modifier, null);
+  assert.ok(getSectorBlueprint(6).modifier);
 });
 
 test('new run starts docked with three hearts and auto-serves', () => {
@@ -618,6 +625,293 @@ test('autopilot fuzz: every core and heavy upgrade loadout survives long runs', 
   for (let i = 0; i < 600; i++) game.update(1 / 60);
   assert.ok(['playing', 'levelclear', 'draft', 'gameover'].includes(game.state));
   assert.ok(Number.isFinite(game.run.score));
+});
+
+test('new brick types appear across the layout rotation', () => {
+  const seen = new Set();
+  for (let lv = 1; lv <= NORMAL_LAYOUTS.length + 5; lv++) {
+    const bp = getSectorBlueprint(lv);
+    if (bp.isBoss) continue;
+    for (const row of bp.rows) for (const ch of row) seen.add(ch);
+  }
+  for (const ch of ['#', 'A', 'C', 'B', 'M', 'T', 'R']) assert.ok(seen.has(ch), `layout char ${ch} is used`);
+  const game = makeGame();
+  game.newRun();
+  const types = ['normal', 'armored', 'crystal', 'bomb', 'monolith', 'turret', 'reactor', 'boss'];
+  for (let lv = 1; lv <= NORMAL_LAYOUTS.length + 5; lv++) {
+    game.beginLevel(lv);
+    for (const b of game.bricks) {
+      assert.ok(types.includes(b.type), `brick type ${b.type}`);
+      assert.ok([b.x, b.y, b.hp, b.maxHp].every(Number.isFinite));
+      assert.ok(b.hp > 0 && b.maxHp >= b.hp);
+    }
+  }
+});
+
+test('monoliths ignore the orb and break under Overdrive or blasts', () => {
+  const game = makeGame();
+  game.newRun();
+  game.docked = false;
+  const wall = game.bricks.find((b) => b.type === 'normal');
+  wall.type = 'monolith';
+  wall.hp = 1;
+  wall.maxHp = 1;
+  game.bricks = [wall];
+  game.boss = null;
+  const ball = {
+    id: 7, x: wall.x + wall.w / 2, y: wall.y + wall.h + 10,
+    vx: 0, vy: -320, r: 5.5, lastBrick: 0, ignoreTimer: 0, rally: 0, lost: false,
+  };
+  game.balls = [ball];
+  const meterBefore = game.run.meter;
+  for (let i = 0; i < 20; i++) game._updateBall(ball, 1 / 120);
+  assert.equal(wall.alive, true, 'a plain ball ping does not break a monolith');
+  assert.ok(ball.vy > 0, 'the orb bounces off');
+  assert.ok(game.run.meter > meterBefore, 'a ping still trickles charge');
+
+  game.overdrive = true;
+  game.overdriveTime = 5;
+  ball.lastBrick = 0;
+  ball.ignoreTimer = 0;
+  ball.x = wall.x + wall.w / 2;
+  ball.y = wall.y + wall.h + 5;
+  ball.vx = 0;
+  ball.vy = -320;
+  game._updateBall(ball, 1 / 120);
+  assert.equal(wall.alive, false, 'Overdrive shatters monoliths');
+
+  const g2 = makeGame();
+  g2.newRun();
+  const m = g2.bricks.find((b) => b.type === 'normal');
+  m.type = 'monolith';
+  g2.hitBrick(m, 1, 'bomb', {});
+  assert.equal(m.alive, false, 'an explosion cracks a monolith');
+});
+
+test('turrets fire hazards that a ball can swat', () => {
+  const game = makeGame();
+  game.newRun();
+  const brick = game.bricks.find((b) => b.type === 'normal');
+  brick.type = 'turret';
+  brick.fire = 0.05;
+  game.balls = [];
+  game.docked = true;
+  game._step(0.06);
+  assert.equal(game.hazards.length, 1);
+  assert.equal(game.hazards[0].kind, 'turret');
+  assert.ok(game.hazards[0].vy > 0);
+  assert.ok(game.hazards[0].y > brick.y);
+  game.balls.push({ id: 50, x: game.hazards[0].x, y: game.hazards[0].y, vx: 0, vy: 0, r: 5.5, lastBrick: 0, ignoreTimer: 0, rally: 0, lost: false });
+  const before = game.run.score;
+  game._updateHazards(1 / 120);
+  assert.equal(game.hazards.length, 0);
+  assert.ok(game.run.score > before);
+});
+
+test('reactors drop shards and blast neighbours', () => {
+  const game = makeGame();
+  game.newRun();
+  game.docked = false;
+  const reactor = game.bricks.find((b) => b.type === 'normal');
+  reactor.type = 'reactor';
+  reactor.hp = 1;
+  reactor.maxHp = 1;
+  const neighbour = game.bricks.find((b) => b.id !== reactor.id && b.row === reactor.row && b.col === reactor.col + 1)
+    || game.bricks.find((b) => b.id !== reactor.id && Math.abs(b.row - reactor.row) <= 1);
+  game.bricks = [reactor, neighbour];
+  game.boss = null;
+  const before = game.pickups.length;
+  game.hitBrick(reactor, 1, 'ball', {});
+  assert.equal(reactor.alive, false);
+  assert.ok(game.pickups.length >= before + 3, 'reactor drops shard pickups');
+  assert.equal(neighbour.alive, false, 'the small blast takes the neighbour with it');
+});
+
+test('sector modifiers change the rules from sector 3 onward', () => {
+  const g = makeGame();
+  g.newRun();
+  assert.equal(g.modifier, null);
+  g.beginLevel(3); // surge
+  assert.equal(g.modifier, 'surge');
+  g.run.meter = 0;
+  g.overdrive = false;
+  g.addMeter(10);
+  assert.ok(Math.abs(g.run.meter - 13.5) < 1e-9, 'surge storm boosts charge by 35%');
+  g.beginLevel(4); // rush
+  assert.equal(g.modifier, 'rush');
+  const rushSpeed = g.currentBallSpeed();
+  g.modifier = null;
+  const baseSpeed = g.currentBallSpeed();
+  assert.ok(Math.abs(rushSpeed / baseSpeed - 1.08) < 1e-9);
+  g.modifier = 'rush';
+  assert.ok(Math.abs(g.globalScoreMul() - 1.15) < 1e-9);
+  g.modifier = 'hoard';
+  assert.ok(Math.abs(g.shardMul() - 1.5) < 1e-9);
+  g.modifier = 'fury';
+  g.run.stacks = {};
+  g.run.combo = 10;
+  assert.ok(Math.abs(g.comboMult() - 3.5) < 1e-9);
+  g.beginLevel(10);
+  assert.equal(g.modifier, null, 'boss sectors have no modifier');
+});
+
+test('ARC LASH chains, PYRE burns and LEECH heals', () => {
+  const g = makeGame();
+  g.newRun();
+  g.docked = false;
+  g.run.stacks.chain = 1;
+  const b0 = g.bricks[0];
+  const b1 = g.bricks[1];
+  g.bricks = [b0, b1];
+  g.boss = null;
+  const chainEvents = [];
+  g.emit = (t, p) => { if (t === 'chain') chainEvents.push(p); };
+  g.hitBrick(b0, 5, 'ball', {});
+  assert.equal(b1.alive, false, 'the arc destroys the neighbouring brick');
+  assert.equal(chainEvents.length, 1);
+  assert.ok(Number.isFinite(chainEvents[0].fromX) && Number.isFinite(chainEvents[0].toY));
+
+  const p = makeGame({ seed: 4 });
+  p.newRun();
+  p.docked = true;
+  p.run.stacks.pyre = 2;
+  const origin = p.bricks[0];
+  const next = p.bricks.find((b) => b.id !== origin.id && b.row === origin.row);
+  p.bricks = [origin, next];
+  p.boss = null;
+  p.rng = () => 0; // every chance roll succeeds
+  let ignites = 0;
+  p.emit = (t) => { if (t === 'ignite') ignites += 1; };
+  p.hitBrick(origin, 5, 'ball', {});
+  assert.equal(next.alive, true);
+  assert.ok(next.burn > 0, 'neighbour is set alight');
+  assert.equal(ignites, 1);
+  for (let i = 0; i < 100 && next.alive; i++) p._step(1 / 60);
+  assert.equal(next.alive, false, 'burning bricks take damage over time');
+
+  const l = makeGame();
+  l.newRun();
+  l.docked = false;
+  l.run.stacks.leech = 1;
+  l.run.hearts = 1;
+  l.run.leechAcc = 29;
+  const healed = [];
+  l.emit = (t, payload) => { if (t === 'heal') healed.push(payload); };
+  l.hitBrick(l.bricks[0], 5, 'ball', {});
+  assert.equal(l.run.hearts, 2, 'leech repairs a heart after 30 broken bricks');
+  assert.equal(healed.length, 1);
+});
+
+test('SUPERNOVA blasts the field on Overdrive; GRAVITY bends orbs; FRENZY and BERSERK scale', () => {
+  const g = makeGame({ seed: 11 });
+  g.newRun();
+  g.run.stacks.supernova = 1;
+  g.run.meter = 100;
+  let novas = 0;
+  g.emit = (t) => { if (t === 'supernova') novas += 1; };
+  const before = g.bricks.filter((b) => b.alive).length;
+  assert.equal(g.activateOverdrive(), true);
+  assert.equal(novas, 1);
+  const after = g.bricks.filter((b) => b.alive).length;
+  assert.ok(after < before, 'supernova thins out the field');
+
+  const gg = makeGame();
+  gg.newRun();
+  gg.docked = false;
+  gg.run.stacks.gravity = 2;
+  const target = gg.bricks.find((b) => b.type === 'normal');
+  gg.bricks = [target];
+  gg.boss = null;
+  const ball = {
+    id: 3, x: target.x + target.w / 2 - 110, y: 520, vx: 0, vy: -330,
+    r: 5.5, lastBrick: 0, ignoreTimer: 0, rally: 0, lost: false,
+  };
+  gg.balls = [ball];
+  for (let i = 0; i < 20; i++) gg._updateBall(ball, 1 / 120);
+  assert.ok(ball.vx > 0, 'the orb curves toward the brick on its right');
+  assert.ok(Math.abs(Math.hypot(ball.vx, ball.vy) - gg.currentBallSpeed()) < 1e-6, 'speed is preserved');
+
+  const f = makeGame();
+  f.newRun();
+  f.run.stacks = { frenzy: 2 };
+  f.run.combo = 5;
+  assert.ok(Math.abs(f.comboMult() - 2.1) < 1e-9);
+  f.run.combo = 0;
+  f.run.stacks = { berserk: 1 };
+  f.run.hearts = 1;
+  f.docked = false;
+  const bb = f.bricks.find((b) => b.type === 'normal');
+  bb.hp = 4;
+  bb.maxHp = 4;
+  f.bricks = [bb];
+  f.boss = null;
+  const bball = {
+    id: 4, x: bb.x + bb.w / 2, y: bb.y + bb.h + 8, vx: 0, vy: -330,
+    r: 5.5, lastBrick: 0, ignoreTimer: 0, rally: 0, lost: false,
+  };
+  f.balls = [bball];
+  f.rng = () => 0.99;
+  f._updateBall(bball, 1 / 120);
+  assert.equal(bb.hp, 2, 'berserk turns 1 damage into 2 on the last heart');
+  assert.equal(bb.maxHp, 4);
+  assert.equal(bb.alive, true);
+});
+
+test('new cores carry starting mutations; Armory Link and Deflection Matrix work', () => {
+  const v = makeGame({ coreId: 'vortex' });
+  v.newRun();
+  assert.equal(v.run.stacks.crit, 1);
+  assert.equal(v.run.meter, 35);
+  assert.equal(v.run.hearts, 2);
+  const j = makeGame({ coreId: 'juggernaut' });
+  j.newRun();
+  assert.equal(j.run.stacks.heavy, 1);
+  assert.equal(j.run.stacks.fission, 1);
+  assert.equal(j.run.hearts, 4);
+  const a = makeGame({ perks: { armory: 2 } });
+  a.newRun();
+  const total = Object.values(a.run.stacks).reduce((s, n) => s + n, 0);
+  assert.equal(total, 2, 'Armory Link level 2 grants two free mutation stacks');
+  for (const id of Object.keys(a.run.stacks)) assert.ok(UPGRADES[id]);
+  const d = makeGame({ perks: { juggle: 2 } });
+  d.newRun();
+  assert.ok(Math.abs(d.paddleHalf() - 48 * 1.24) < 1e-9);
+});
+
+test('higher-tier bosses mix aimed and spread volleys', () => {
+  const game = makeGame({ seed: 8 });
+  game.newRun();
+  game.beginLevel(15); // tier 3 boss
+  assert.ok(game.boss && game.boss.tier === 3);
+  const kinds = new Set();
+  for (let i = 0; i < 6; i++) {
+    game.hazards = [];
+    game._bossFire();
+    for (const h of game.hazards) {
+      kinds.add(h.kind);
+      assert.ok(Number.isFinite(h.vx) && Number.isFinite(h.vy) && h.vy > 0);
+      assert.ok(h.x >= 14 && h.x <= game.W - 14);
+    }
+  }
+  assert.ok(kinds.has('aimed'), 'tier 3 bosses aim at the core');
+  assert.ok(kinds.has('spread'), 'tier 3 bosses fire spreads');
+});
+
+test('daily run results only count for the same date', () => {
+  const p = defaultProfile();
+  assert.equal(dailyBest(p, '2026-12-19'), 0);
+  const first = applyDailyResult(p, '2026-12-19', 4200);
+  assert.equal(first.newBest, true);
+  assert.equal(dailyBest(p, '2026-12-19'), 4200);
+  const lower = applyDailyResult(p, '2026-12-19', 900);
+  assert.equal(lower.newBest, false);
+  assert.equal(dailyBest(p, '2026-12-19'), 4200);
+  assert.equal(dailyBest(p, '2026-12-20'), 0, 'a new day starts from zero');
+  const next = applyDailyResult(p, '2026-12-20', 300);
+  assert.equal(next.newBest, true);
+  assert.equal(dailyBest(p, '2026-12-20'), 300);
+  const old = normalizeProfile({ shards: 10, daily: { date: 'x', best: -5 } });
+  assert.equal(old.daily.best, 0);
 });
 
 test('seeded RNG is stable', () => {

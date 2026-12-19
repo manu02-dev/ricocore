@@ -1,5 +1,5 @@
 // RICOCORE — app controller: screens, input, run flow, persistence and audio wiring.
-import { CORES, UPGRADES, PERKS, ICONS, RARITY, getCore, getPerk } from './data.js';
+import { CORES, UPGRADES, PERKS, ICONS, RARITY, getCore, getPerk, getModifier } from './data.js';
 import { Game, makeSeed } from './engine.js';
 import { AudioEngine } from './audio.js';
 import { Renderer } from './renderer.js';
@@ -9,6 +9,21 @@ const $ = (id) => document.getElementById(id);
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const pad2 = (n) => String(n).padStart(2, '0');
 const fmt = (n) => String(Math.max(0, Math.floor(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+
+function todayKey() {
+  const d = new Date();
+  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+}
+
+/** The Daily Run seed is derived from the date, so every player gets the same field. */
+function dailySeedFromKey(key) {
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) {
+    h ^= key.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
 
 function getStorage() {
   try {
@@ -36,6 +51,7 @@ const els = {
   },
   titleBest: $('title-best'), titleSector: $('title-sector'), titleShards: $('title-shards'),
   playBtn: $('btn-play'), playCoreLabel: $('play-core-label'), masterAudio: $('btn-master-audio'),
+  dailyBtn: $('btn-daily'), dailyBest: $('daily-best'), dailyIcon: $('daily-icon'),
   masterAudioIcon: $('master-audio-icon'), playIcon: $('play-icon'),
   hangarShards: $('hangar-shards'), coreList: $('core-list'),
   labShards: $('lab-shards'), perkList: $('perk-list'),
@@ -60,6 +76,7 @@ const state = {
   toastTimer: null,
   overTimer: null,
   gameToken: 0,
+  dailyKey: null,
   lastWallSound: 0,
   lastPaddleSound: 0,
   lastHitVibe: 0,
@@ -193,6 +210,7 @@ function goTitle() {
   state.pointer = { id: null, mode: null, offset: 0, aiming: false };
   state.returnScreen = 'title';
   state.hint = '';
+  state.dailyKey = null;
   audio.setIntensity(0);
   showScreen('title');
   refreshTitle();
@@ -236,6 +254,8 @@ function refreshTitle() {
   els.playCoreLabel.textContent = `${core.name} CORE`;
   els.playBtn.style.setProperty('--core-color', core.color);
   els.playBtn.style.setProperty('--core-accent', core.accent);
+  const dBtnBest = Store.dailyBest(profile, todayKey());
+  els.dailyBest.textContent = dBtnBest > 0 ? `TODAY'S BEST ${fmt(dBtnBest)}` : 'NEW FIELD EVERY DAY';
   const anyOn = profile.sfx || profile.music;
   els.masterAudioIcon.innerHTML = anyOn ? ICONS.soundOn : ICONS.soundOff;
   els.masterAudio.classList.toggle('is-off', !anyOn);
@@ -425,10 +445,11 @@ function startRun(coreId = profile.selectedCore, opts = {}) {
   state.mode = 'game';
   state.screen = null;
   const firstTime = !profile.tutorialSeen && !opts.skipTutorial;
+  state.dailyKey = opts.daily ? todayKey() : null;
   state.game = new Game({
     coreId: chosen,
     perks: profile.perks,
-    seed: opts.seed ?? makeSeed(),
+    seed: opts.seed ?? (opts.daily ? dailySeedFromKey(todayKey()) : makeSeed()),
     onEvent: (type, payload) => handleEngineEvent(type, payload, token),
     W: layout.W, H: layout.H, fieldTop: layout.fieldTop, coreY: layout.coreY,
     safeTop: layout.safeTop, safeBottom: layout.safeBottom,
@@ -457,11 +478,16 @@ function handleEngineEvent(type, p, token) {
       state.paused = false;
       state.pointer = { id: null, mode: null, offset: 0, aiming: false };
       state.hint = p.level === 1 ? 'SWIPE UP TO AIM & LAUNCH' : '';
+      renderer.clearTransient();
       showScreen(null);
+      const mod = p.modifier ? getModifier(p.modifier) : null;
       if (p.isBoss) {
         renderer.setBanner('WARNING', p.name, { color: '#ff708f', subColor: '#ffd3dc', style: 'danger', duration: 1.9 });
         audio.setIntensity(1);
         haptic(35);
+      } else if (mod) {
+        renderer.setBanner(`SECTOR ${pad2(p.level)}`, `${p.name}  ·  ${mod.name}`, { color: '#f4f6ff', subColor: mod.color, duration: 1.5 });
+        audio.setIntensity(1);
       } else {
         renderer.setBanner(`SECTOR ${pad2(p.level)}`, p.name, { color: '#f4f6ff', subColor: '#9fb4ff', duration: 1.35 });
         audio.setIntensity(1);
@@ -502,6 +528,12 @@ function handleEngineEvent(type, p, token) {
     case 'shard': audio.sfx('shard'); haptic(10); break;
     case 'shardlost': audio.sfx('shardlost'); break;
     case 'tesla': audio.sfx('tesla'); break;
+    case 'chain': audio.sfx('tesla'); break;
+    case 'ignite': audio.sfx('hit', { combo: run.combo }); break;
+    case 'heal': audio.sfx('upgrade'); haptic(22); break;
+    case 'supernova': audio.sfx('explosion'); haptic(60); break;
+    case 'turretfire': audio.sfx('bossfire'); break;
+    case 'milestone': audio.sfx('odready'); haptic(22); break;
     case 'odready':
       audio.sfx('odready');
       haptic(28);
@@ -624,12 +656,15 @@ function handleGameOver(p, token) {
   audio.setIntensity(0);
   haptic(110);
   const summary = Store.applyRunResult(profile, p);
+  const daily = state.dailyKey ? Store.applyDailyResult(profile, state.dailyKey, p.score) : null;
+  const dailyMode = !!state.dailyKey;
+  state.dailyKey = null;
   save();
-  els.overKicker.textContent = `RUN TERMINATED  ·  ${p.bossesKilled > 0 ? 'BOSSES ' + p.bossesKilled + '  ·  ' : ''}SEED ${String(p.seed).slice(-5)}`;
-  els.overTitle.textContent = p.level >= 5 ? 'CORE LOST' : 'CORE SHATTERED';
+  els.overKicker.textContent = `${dailyMode ? 'DAILY RUN' : 'RUN TERMINATED'}  ·  ${p.bossesKilled > 0 ? 'BOSSES ' + p.bossesKilled + '  ·  ' : ''}SEED ${String(p.seed).slice(-5)}`;
+  els.overTitle.textContent = dailyMode ? 'DAILY RUN COMPLETE' : p.level >= 5 ? 'CORE LOST' : 'CORE SHATTERED';
   els.overScore.textContent = fmt(p.score);
-  els.overBest.classList.toggle('show', summary.newBest);
-  els.overBest.textContent = summary.newBest ? 'NEW BEST' : '';
+  els.overBest.classList.toggle('show', summary.newBest || !!(daily && daily.newBest));
+  els.overBest.textContent = summary.newBest ? 'NEW BEST' : (daily && daily.newBest ? 'DAILY BEST' : '');
   els.overSector.textContent = pad2(p.level);
   els.overCombo.textContent = fmt(p.bestCombo);
   els.overBricks.textContent = fmt(p.bricksBroken);
@@ -834,6 +869,11 @@ els.playBtn.addEventListener('click', () => {
   startRun();
 });
 els.playIcon.innerHTML = ICONS.play;
+els.dailyBtn.addEventListener('click', () => {
+  audio.unlock();
+  startRun(profile.selectedCore, { skipTutorial: true, daily: true });
+});
+els.dailyIcon.innerHTML = ICONS.daily;
 els.masterAudio.addEventListener('click', () => {
   const anyOn = profile.sfx || profile.music;
   profile.sfx = !anyOn;
@@ -1014,7 +1054,7 @@ window.RicocoreDebug = {
       }
     }
     if (opts.perks) Object.assign(profile.perks, opts.perks);
-    startRun(opts.coreId || profile.selectedCore, { skipTutorial: true, seed: opts.seed });
+    startRun(opts.coreId || profile.selectedCore, { skipTutorial: true, seed: opts.seed, daily: !!opts.daily });
     return state.game;
   },
   /** Fast-forward the current run. Drafts auto-pick via chooseId (or the first card). */

@@ -7,7 +7,7 @@ export function defaultProfile() {
   const perks = {};
   for (const p of PERKS) perks[p.id] = 0;
   return {
-    version: 1,
+    version: 2,
     shards: 0,
     bestScore: 0,
     bestSector: 0,
@@ -21,6 +21,7 @@ export function defaultProfile() {
     sfx: true,
     music: true,
     tutorialSeen: false,
+    daily: { date: '', best: 0 },
   };
 }
 
@@ -44,6 +45,12 @@ export function normalizeProfile(raw) {
   base.sfx = raw.sfx !== false;
   base.music = raw.music !== false;
   base.tutorialSeen = raw.tutorialSeen === true;
+  if (raw.daily && typeof raw.daily === 'object') {
+    base.daily = {
+      date: typeof raw.daily.date === 'string' ? raw.daily.date.slice(0, 12) : '',
+      best: int(raw.daily.best, 0),
+    };
+  }
 
   if (Array.isArray(raw.unlockedCores)) {
     const valid = new Set(CORES.map((c) => c.id));
@@ -138,4 +145,20 @@ export function applyRunResult(profile, result) {
     shardsEarned: Math.max(0, Math.floor(result.shards || 0)),
     shardTotal: profile.shards,
   };
+}
+
+/** Records a Daily Run score for today's date only. Keeps the best score of the day. */
+export function dailyBest(profile, dateKey) {
+  if (!profile.daily || profile.daily.date !== dateKey) return 0;
+  return Math.max(0, Math.floor(profile.daily.best || 0));
+}
+
+export function applyDailyResult(profile, dateKey, score) {
+  const entry = profile.daily && profile.daily.date === dateKey
+    ? profile.daily
+    : { date: dateKey, best: 0 };
+  const newBest = score > entry.best;
+  entry.best = Math.max(entry.best, Math.max(0, Math.floor(score || 0)));
+  profile.daily = entry;
+  return { newBest, best: entry.best };
 }

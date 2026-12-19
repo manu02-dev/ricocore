@@ -1,7 +1,7 @@
 // RICOCORE — headless game engine. No DOM, no canvas, no audio: deterministic and testable.
 import {
   WORLD_WIDTH, GRID, BRICK_W, BRICK_H, ROW_STEP, UPGRADES, RARITY,
-  getCore, getSectorBlueprint, TYPE_SCORE,
+  getCore, getSectorBlueprint, TYPE_SCORE, BRICK_TYPES,
 } from './data.js';
 
 const TAU = Math.PI * 2;
@@ -12,6 +12,8 @@ const BOSS_H = 42;
 const MAX_BALLS = 7;
 const SERVE_AUTO_DELAY = 2.4;
 const DRAIN_SERVE_DELAY = 1.35;
+const TURRET_HAZARD_CAP = 6;
+const MILESTONES = ['RAMPAGE', 'UNSTOPPABLE', 'ANNIHILATION', 'GODLIKE', 'RICO GOD'];
 
 export const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -72,6 +74,8 @@ export class Game {
     this.pickups = [];
     this.hazards = [];
     this.boss = null;
+    this.modifier = null;
+    this.blueprint = null;
     this.docked = false;
     this.serveTimer = 0;
     this.aimAngle = -Math.PI / 2;
@@ -108,7 +112,18 @@ export class Game {
     this.nextTeslaAt = 8;
     this.time = 0;
 
-    const maxHearts = core.hearts + (this.stPerk('hull') > 0 ? 1 : 0);
+    // Every core carries its own starting mutations.
+    const stacks = { ...(core.startStacks || {}) };
+    // Armory Link hands out free random mutations at the start of a run.
+    const armory = Math.max(0, Math.min(3, this.stPerk('armory')));
+    for (let i = 0; i < armory; i++) {
+      const pool = Object.keys(UPGRADES).filter((id) => id !== 'surge' && (stacks[id] || 0) < UPGRADES[id].max);
+      if (!pool.length) break;
+      const id = pool[Math.floor(this.rng() * pool.length)];
+      stacks[id] = (stacks[id] || 0) + 1;
+    }
+
+    const maxHearts = Math.min(8, core.hearts + (this.stPerk('hull') > 0 ? 1 : 0) + (stacks.heart || 0));
     this.run = {
       coreId: core.id,
       hearts: maxHearts,
@@ -123,14 +138,17 @@ export class Game {
       shields: 0,
       reviveUsed: false,
       reviveAvailable: this.stPerk('revive') > 0,
-      stacks: {},
+      stacks,
       meter: 0,
       sectorsCleared: 0,
       bossesKilled: 0,
       damageTaken: 0,
       duration: 0,
+      leechAcc: 0,
+      bloomAcc: 0,
+      odCount: 0,
     };
-    this.run.meter = clamp(this.stPerk('charge') * 25, 0, 100);
+    this.run.meter = clamp(this.stPerk('charge') * 25 + (core.startOverdrive || 0), 0, 100);
     this.hazardTimer = 2;
     this.beginLevel(1);
     return this.run;
@@ -159,6 +177,7 @@ export class Game {
     run.level = level;
     const blue = getSectorBlueprint(level);
     this.blueprint = blue;
+    this.modifier = blue.modifier || null;
     this._buildBricks(blue);
     this.balls = [];
     this.pickups = [];
@@ -182,7 +201,6 @@ export class Game {
     this.overdriveTime = 0;
     this.time = 0;
     run.shields = this.st('aegis');
-    // If the player just picked Aegis, they get its shields immediately.
     this.emit('levelstart', {
       level,
       name: blue.name,
@@ -190,22 +208,23 @@ export class Game {
       bossHp: blue.bossHp,
       bossTier: blue.bossTier,
       bricks: this.bricks.length,
+      modifier: blue.modifier || null,
     });
   }
 
   _buildBricks(blue) {
     const bricks = [];
     let id = 0;
-    const armoredHp = blue.level >= 15 ? 3 : 2;
+    let armoredHp = blue.level >= 15 ? 3 : 2;
+    if (this.modifier === 'glass') armoredHp = Math.max(1, armoredHp - 1);
     blue.rows.forEach((row, r) => {
       for (let c = 0; c < row.length; c++) {
         const ch = row[c];
         if (ch === '.' || ch === ' ') continue;
-        let type = 'normal';
+        const type = BRICK_TYPES[ch] || 'normal';
         let hp = 1;
-        if (ch === 'A') { type = 'armored'; hp = armoredHp; }
-        else if (ch === 'C') { type = 'crystal'; hp = 1; }
-        else if (ch === 'B') { type = 'bomb'; hp = 1; }
+        if (type === 'armored') hp = armoredHp;
+        else if (type === 'reactor') hp = 2;
         bricks.push({
           id: ++id,
           type,
@@ -220,6 +239,9 @@ export class Game {
           alive: true,
           flash: 0,
           boss: false,
+          burn: 0,
+          burnTick: 0,
+          fire: type === 'turret' ? 2.6 + c * 0.45 + r * 0.2 : 0,
         });
       }
     });
@@ -248,6 +270,9 @@ export class Game {
         boss: true,
         tier: blue.bossTier,
         phase: 0,
+        burn: 0,
+        burnTick: 0,
+        fire: 0,
       };
       bricks.push(boss);
       this.boss = boss;
@@ -273,8 +298,8 @@ export class Game {
   setAimAt(x, y) {
     const ox = this.core.x;
     const oy = this.coreY - 16;
-    let dx = x - ox;
-    let dy = y - oy;
+    const dx = x - ox;
+    const dy = y - oy;
     if (dy > -12) {
       this.aimAngle = this.defaultAim();
       return this.aimAngle;
@@ -350,9 +375,24 @@ export class Game {
     this.overdriveMax = 7.5 + 2.5 * this.st('overclk');
     this.overdriveTime = this.overdriveMax;
     this.run.meter = 100;
+    this.run.odCount += 1;
     const newSpeed = this.currentBallSpeed();
     this._rescaleBalls(oldSpeed, newSpeed);
     this.emit('overdrive', { duration: this.overdriveMax });
+
+    // SUPERNOVA: the Overdrive ignition itself becomes a field-wide blast.
+    const nova = this.st('supernova');
+    if (nova > 0) {
+      this.emit('supernova', { x: this.core.x, y: this.coreY, bricks: this.aliveBrickCount });
+      const dmg = 2 * nova;
+      for (const b of [...this.bricks]) {
+        if (b.alive) {
+          this.hitBrick(b, b.boss ? dmg : dmg, 'supernova', {
+            x: b.x + b.w / 2, y: b.y + b.h / 2,
+          });
+        }
+      }
+    }
     return true;
   }
 
@@ -459,7 +499,39 @@ export class Game {
     }
     if (this.state !== 'playing') return;
 
-    // Hazards (boss fire)
+    // Burning bricks (PYRE): damage over time
+    if (this.bricks.length) {
+      for (const b of [...this.bricks]) {
+        if (!b.alive || !(b.burn > 0)) continue;
+        b.burn = Math.max(0, b.burn - dt);
+        b.burnTick -= dt;
+        if (b.burnTick <= 0 && b.alive) {
+          b.burnTick = 0.6;
+          this.hitBrick(b, 1, 'burn', { x: b.x + b.w / 2, y: b.y + b.h / 2 });
+        }
+      }
+      if (this.state !== 'playing') return;
+    }
+
+    // Turret bricks fire slow shots at the core
+    for (const b of this.bricks) {
+      if (!b.alive || b.type !== 'turret') continue;
+      b.fire -= dt;
+      if (b.fire <= 0) {
+        b.fire = 6.2 + this.rng() * 1.4;
+        if (this.hazards.length < TURRET_HAZARD_CAP) {
+          const hx = b.x + b.w / 2;
+          const hy = b.y + b.h + 4;
+          this.hazards.push({
+            x: hx, y: hy, vx: 0, vy: 80 + Math.min(50, (this.run ? this.run.level : 1) * 1.6),
+            r: 6.5, alive: true, t: 0, kind: 'turret',
+          });
+          this.emit('turretfire', { x: hx, y: hy });
+        }
+      }
+    }
+
+    // Hazards (boss fire, turret shots)
     if (this.hazards.length) {
       this._updateHazards(dt);
       if (this.state !== 'playing') return;
@@ -492,6 +564,32 @@ export class Game {
   _updateBall(ball, dt) {
     const r = ball.r;
     const W = this.W;
+
+    // GRAVITY WELL: rising orbs curve toward the nearest brick (speed is preserved).
+    const grav = this.st('gravity');
+    if (grav > 0 && ball.vy < 0 && this.bricks.length) {
+      let best = null;
+      let bestD = Infinity;
+      for (const b of this.bricks) {
+        if (!b.alive) continue;
+        const dx = b.x + b.w / 2 - ball.x;
+        const dy = b.y + b.h / 2 - ball.y;
+        const d = dx * dx + dy * dy;
+        if (d < bestD) { bestD = d; best = b; }
+      }
+      if (best) {
+        const sp = Math.hypot(ball.vx, ball.vy) || 1;
+        const cur = Math.atan2(ball.vy, ball.vx);
+        const want = Math.atan2(best.y + best.h / 2 - ball.y, best.x + best.w / 2 - ball.x);
+        let diff = want - cur;
+        while (diff > Math.PI) diff -= TAU;
+        while (diff < -Math.PI) diff += TAU;
+        const na = cur + clamp(diff, -1.2, 1.2) * Math.min(1, 0.95 * grav) * dt;
+        ball.vx = Math.cos(na) * sp;
+        ball.vy = Math.sin(na) * sp;
+      }
+    }
+
     ball.x += ball.vx * dt;
     ball.y += ball.vy * dt;
     if (ball.ignoreTimer > 0) ball.ignoreTimer = Math.max(0, ball.ignoreTimer - dt);
@@ -584,6 +682,7 @@ export class Game {
 
         let dmg = 1 + this.st('heavy');
         if (this.overdrive) dmg *= 2;
+        if (this.st('berserk') > 0 && this.run && this.run.hearts <= 1) dmg = Math.ceil(dmg * 1.5);
         if (this.rng() < 0.12 * this.st('crit')) {
           dmg *= 2;
           this.emit('crit', { x: ball.x, y: ball.y });
@@ -651,8 +750,8 @@ export class Game {
     const b = this.boss;
     if (!b || !b.alive) return;
     const phase2 = b.phase <= 0.45;
-    // Cap live hazards so the arena stays readable. Phase 2 fires faster, with
-    // every third volley splitting into two bolts from opposite sides.
+    // Cap live hazards so the arena stays readable. Phase 2 fires faster, and
+    // higher-tier bosses mix straight volleys, aimed shots and spreads.
     const cap = 2 + Math.min(2, Math.floor((b.tier - 1) / 2));
     if (this.hazards.length >= cap) {
       this.hazardTimer = 0.9;
@@ -660,22 +759,43 @@ export class Game {
     }
     this.hazardVolley = (this.hazardVolley || 0) + 1;
     this.hazardTimer = phase2 ? 2.0 : 2.65;
-    const count = phase2 && this.hazardVolley % 3 === 0 ? 2 : 1;
-    for (let i = 0; i < count; i++) {
-      const fromLeft = count === 1 ? this.hazardVolley % 2 === 0 : i % 2 === 0;
-      const x = b.x + (fromLeft ? 20 : b.w - 20) + (this.rng() - 0.5) * 10;
-      const vy = 84 + b.tier * 5 + this.rng() * 12;
-      this.hazards.push({
-        x: clamp(x, 14, this.W - 14),
-        y: b.y + b.h + 5,
-        vx: (this.rng() - 0.5) * 14,
-        vy,
-        r: 7.5,
-        alive: true,
-        t: this.rng() * 2,
+    const volley = this.hazardVolley;
+
+    let kind = 'straight';
+    if (phase2 && b.tier >= 2) kind = volley % 2 === 0 ? 'aimed' : 'spread';
+    else if (b.tier >= 3) kind = volley % 2 === 0 ? 'aimed' : 'spread';
+    else if (b.tier >= 2) kind = volley % 3 === 0 ? 'aimed' : 'straight';
+
+    const y = b.y + b.h + 5;
+    const shots = [];
+    const make = (x, vx, vy, r) => {
+      shots.push({
+        x: clamp(x, 14, this.W - 14), y, vx, vy, r, alive: true, t: this.rng() * 2, kind,
       });
+    };
+
+    if (kind === 'spread') {
+      const x = clamp(b.x + b.w / 2, 44, this.W - 44);
+      const vy = 92 + b.tier * 5;
+      for (const off of [-36, 0, 36]) make(x + off * 0.3, off, vy, 7);
+    } else if (kind === 'aimed') {
+      const x = clamp(b.x + (volley % 2 === 0 ? 22 : b.w - 22), 20, this.W - 20);
+      const vy = 108 + b.tier * 6;
+      const tHit = Math.max(0.2, (this.coreY - y) / vy);
+      // Lead the core's current position, but never perfectly: the player can always dodge.
+      const lead = clamp((this.core.x - x) / tHit, -130, 130);
+      make(x, lead, vy, 7.5);
+    } else {
+      const count = phase2 && volley % 3 === 0 ? 2 : 1;
+      for (let i = 0; i < count; i++) {
+        const fromLeft = count === 1 ? volley % 2 === 0 : i % 2 === 0;
+        const x = b.x + (fromLeft ? 20 : b.w - 20) + (this.rng() - 0.5) * 10;
+        const vy = 84 + b.tier * 5 + this.rng() * 12;
+        make(x, (this.rng() - 0.5) * 14, vy, 7.5);
+      }
     }
-    this.emit('bossfire', { x: b.x + b.w / 2, y: b.y + b.h, phase2, count });
+    for (const s of shots) this.hazards.push(s);
+    this.emit('bossfire', { x: b.x + b.w / 2, y: b.y + b.h, phase2, count: shots.length, kind });
   }
 
   _destroyHazard(hz, source) {
@@ -743,6 +863,17 @@ export class Game {
   // -------------------------------------------------------------------------
   hitBrick(brick, dmg, source = 'ball', info = {}) {
     if (!brick || !brick.alive) return false;
+    // Monoliths shrug off ordinary ball hits. Blasts, chains, bolts, supernova and
+    // Overdrive all crack them open.
+    if (brick.type === 'monolith' && source === 'ball' && !this.overdrive) {
+      brick.flash = Math.max(brick.flash, 0.5);
+      this.addMeter(0.7);
+      this.emit('brickhit', {
+        brick, x: info.x ?? brick.x + brick.w / 2, y: info.y ?? brick.y + brick.h / 2,
+        source: 'monolith', hp: brick.hp, maxHp: brick.maxHp, boss: false,
+      });
+      return false;
+    }
     brick.hp -= dmg;
     brick.flash = 1;
     if (brick.hp > 0) {
@@ -767,7 +898,9 @@ export class Game {
     run.bricksBroken += 1;
     run.combo += 1;
     if (run.combo > run.comboMax) run.comboMax = run.combo;
-    this.comboTimer = 3.3 + (this.overdrive ? 0.2 : 0);
+    this.comboTimer = (3.3 + (this.overdrive ? 0.2 : 0))
+      * (this.modifier === 'fury' ? 0.8 : 1)
+      * (1 + 0.15 * this.st('frenzy'));
 
     if (this.overdrive) {
       this.overdriveTime = Math.min(this.overdriveMax * 1.35, this.overdriveTime + 0.035);
@@ -779,10 +912,37 @@ export class Game {
     run.score += pts;
     this.addMeter(brick.type === 'boss' ? 8 : 3.6);
 
+    // Shard drops: crystals, reactors, scavenger and shard bloom.
+    const bloom = this.st('bloom');
     if (brick.type === 'crystal') {
-      this.spawnPickup(cx, cy, 3);
+      this.spawnPickup(cx, cy, 3 + 2 * bloom);
+    } else if (brick.type === 'reactor') {
+      this.spawnPickup(cx - 7, cy, 1);
+      this.spawnPickup(cx, cy, 1);
+      this.spawnPickup(cx + 7, cy, 1);
     } else if (!brick.boss && this.st('scav') > 0 && this.rng() < 0.2 * this.st('scav')) {
       this.spawnPickup(cx, cy, 1);
+    }
+    if (bloom > 0 && !brick.boss) {
+      run.bloomAcc += 1;
+      if (run.bloomAcc >= 12) {
+        run.bloomAcc = 0;
+        this.spawnPickup(cx, cy, 1);
+      }
+    }
+
+    // LEECH CORE: steady repairs as the chain grows.
+    const leech = this.st('leech');
+    if (leech > 0 && !brick.boss) {
+      run.leechAcc += 1;
+      const need = leech >= 2 ? 18 : 30;
+      if (run.leechAcc >= need) {
+        run.leechAcc = 0;
+        if (run.hearts < run.maxHearts) {
+          run.hearts += 1;
+          this.emit('heal', { hearts: run.hearts, x: cx, y: cy });
+        }
+      }
     }
 
     this.emit('brickdestroyed', {
@@ -791,13 +951,58 @@ export class Game {
       overdrive: this.overdrive,
     });
 
+    if (run.combo % 10 === 0) {
+      const tier = Math.floor(run.combo / 10);
+      this.emit('milestone', {
+        combo: run.combo,
+        label: MILESTONES[Math.min(MILESTONES.length - 1, tier - 1)],
+      });
+    }
+
     if (brick.type === 'bomb') {
       this._explodeBrick(brick, 2, 'bomb', 1.28);
+    } else if (brick.type === 'reactor') {
+      this._explodeBrick(brick, 1, 'blast', 1.05);
     } else if (
-      !brick.boss && source !== 'blast' && source !== 'bossblast' &&
+      !brick.boss && source !== 'blast' && source !== 'bossblast' && source !== 'burn' &&
       this.st('fission') > 0 && this.rng() < 0.14 * this.st('fission')
     ) {
       this._explodeBrick(brick, 1, 'blast', 1.02);
+    }
+
+    // ARC LASH: lightning jumps from the broken brick to its nearest neighbours.
+    const chain = this.st('chain');
+    if (chain > 0 && !brick.boss && source !== 'chain') {
+      const targets = this.bricks
+        .filter((b) => b.alive && b.id !== brick.id)
+        .map((b) => ({ b, d: Math.hypot(b.x + b.w / 2 - cx, b.y + b.h / 2 - cy) }))
+        .filter((t) => t.d <= 170)
+        .sort((a, b) => a.d - b.d)
+        .slice(0, 1 + chain);
+      for (const { b: t } of targets) {
+        if (!t.alive) continue;
+        const tx = t.x + t.w / 2;
+        const ty = t.y + t.h / 2;
+        this.emit('chain', { fromX: cx, fromY: cy, toX: tx, toY: ty });
+        this.hitBrick(t, 1, 'chain', { x: tx, y: ty });
+      }
+    }
+
+    // PYRE: broken bricks can ignite everything around them.
+    const pyre = this.st('pyre');
+    if (pyre > 0 && !brick.boss && source !== 'burn' && this.rng() < Math.min(1, 0.22 * pyre)) {
+      const rx = (BRICK_W + GRID.gap) * 2.05;
+      const ry = ROW_STEP * 2.05;
+      const lit = [];
+      for (const t of this.bricks) {
+        if (!t.alive || t.boss || t.id === brick.id || t.burn > 0) continue;
+        if (Math.abs(t.x + t.w / 2 - cx) <= rx && Math.abs(t.y + t.h / 2 - cy) <= ry) {
+          t.burn = 1.6;
+          t.burnTick = 0.3 + this.rng() * 0.2;
+          lit.push({ x: t.x + t.w / 2, y: t.y + t.h / 2 });
+        }
+      }
+      if (lit.length) this.emit('ignite', { bricks: lit, x: cx, y: cy });
     }
 
     if (brick.boss) this._onBossDefeated(brick);
@@ -980,7 +1185,7 @@ export class Game {
         id,
         def,
         stacks: have,
-        next: id === 'surge' ? have + 1 : have + 1,
+        next: have + 1,
       };
     });
   }
@@ -998,11 +1203,18 @@ export class Game {
 
   paddleHalf() {
     const core = getCore(this.coreId);
-    return clamp(48 * core.paddleMul + 16 * this.st('wide'), 34, 104);
+    const half = 48 * core.paddleMul * (1 + 0.12 * this.stPerk('juggle')) + 16 * this.st('wide');
+    return clamp(half, 34, 120);
   }
 
   comboMult() {
-    return 1 + Math.floor(((this.run && this.run.combo) || 0) / 5);
+    const combo = (this.run && this.run.combo) || 0;
+    const tier = Math.floor(combo / 5);
+    if (tier <= 0) return 1;
+    let boost = 1;
+    if (this.modifier === 'fury') boost += 0.25;
+    boost += 0.05 * this.st('frenzy');
+    return 1 + tier * boost;
   }
 
   coreScoreMul() {
@@ -1014,23 +1226,34 @@ export class Game {
   }
 
   globalScoreMul() {
-    return this.coreScoreMul() * this.perkScoreMul();
+    const mod = this.modifier;
+    return this.coreScoreMul() * this.perkScoreMul()
+      * (mod === 'rush' ? 1.15 : 1)
+      * (mod === 'glass' ? 1.1 : 1);
   }
 
   shardMul() {
-    return (1 + 0.2 * this.stPerk('fortune')) * (1 + 0.4 * this.st('scav')) * (1 + 0.25 * this.st('surge'));
+    return (1 + 0.2 * this.stPerk('fortune')) * (1 + 0.4 * this.st('scav')) * (1 + 0.25 * this.st('surge'))
+      * (this.modifier === 'hoard' ? 1.5 : 1);
   }
 
   currentBallSpeed() {
     const core = getCore(this.coreId);
     const lvl = this.run ? this.run.level : 1;
-    return Math.min(640, 330 * core.ballSpeedMul * (1 + 0.028 * (lvl - 1)) * (this.overdrive ? 1.06 : 1));
+    return Math.min(
+      640,
+      330 * core.ballSpeedMul * (1 + 0.028 * (lvl - 1)) * (this.overdrive ? 1.06 : 1)
+        * (this.modifier === 'rush' ? 1.08 : 1),
+    );
   }
 
   addMeter(amount) {
     if (!this.run || this.overdrive) return;
     const before = this.run.meter;
-    this.run.meter = Math.min(100, before + amount * (1 + 0.25 * this.st('overclk')));
+    const gain = amount
+      * (1 + 0.25 * this.st('overclk'))
+      * (this.modifier === 'surge' ? 1.35 : 1);
+    this.run.meter = Math.min(100, before + gain);
     if (before < 100 && this.run.meter >= 100) this.emit('odready');
   }
 
@@ -1047,5 +1270,5 @@ export class Game {
 }
 
 export const ENGINE_CONSTANTS = Object.freeze({
-  BALL_R, CORE_HALF_H, BOSS_W, BOSS_H, MAX_BALLS, DRAIN_SERVE_DELAY, TAU,
+  BALL_R, CORE_HALF_H, BOSS_W, BOSS_H, MAX_BALLS, DRAIN_SERVE_DELAY, TURRET_HAZARD_CAP, TAU,
 });

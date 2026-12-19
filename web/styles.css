@@ -510,6 +510,27 @@ i, em { font-style: normal; }
 .btn-play-text small { margin-top: 4px; font-family: var(--font-display); font-weight: 600; font-size: 9px; letter-spacing: 0.2em; opacity: 0.72; }
 .btn-play-arrow { position: relative; z-index: 1; font-size: 36px; font-weight: 300; line-height: 1; opacity: 0.65; margin-top: -4px; }
 
+.btn-daily {
+  width: 100%;
+  height: 48px;
+  min-height: 48px;
+  padding: 0 14px;
+  justify-content: flex-start;
+  gap: 11px;
+  border-radius: 16px;
+  background: linear-gradient(100deg, rgba(255, 190, 90, 0.16) 0%, rgba(20, 26, 58, 0.88) 55%, rgba(255, 122, 217, 0.16) 100%);
+  color: #ffe7b8;
+  border: 1px solid rgba(255, 200, 110, 0.34);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+.btn-daily:hover:not(:disabled) { border-color: rgba(255, 210, 130, 0.64); }
+.btn-daily .icon { width: 27px; height: 27px; display: inline-flex; color: #ffd166; flex: none; }
+.btn-daily .icon svg { width: 100%; height: 100%; }
+.daily-text { flex: 1; display: flex; flex-direction: column; align-items: flex-start; text-align: left; }
+.daily-text span { font-family: var(--font-display); font-weight: 700; font-size: 14px; letter-spacing: 0.13em; line-height: 1; }
+.daily-text small { margin-top: 3px; font-family: var(--font-display); font-weight: 600; font-size: 8px; letter-spacing: 0.16em; color: rgba(255, 220, 165, 0.74); }
+.btn-daily .btn-play-arrow { font-size: 28px; }
+
 .title-menu { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .title-menu .btn {
   height: 54px;
@@ -1297,6 +1318,7 @@ i, em { font-style: normal; }
   .record-row { padding: 8px 4px; }
   .record strong { font-size: 19px; }
   .btn-play { height: 58px; min-height: 58px; }
+  .btn-daily { height: 42px; min-height: 42px; }
   .title-menu .btn { height: 48px; min-height: 48px; }
   .title-foot { padding-top: 7px; }
   .draft-wrap { gap: 8px; }
@@ -1325,6 +1347,7 @@ i, em { font-style: normal; }
   .record-row { padding: 6px 4px; }
   .record strong { font-size: 17px; }
   .btn-play { height: 54px; min-height: 54px; }
+  .btn-daily { height: 40px; min-height: 40px; }
   .btn-play-icon { width: 34px; height: 34px; padding: 9px 8px; }
   .btn-play-text span { font-size: 22px; }
   .title-menu .btn { height: 44px; min-height: 44px; font-size: 12px; }

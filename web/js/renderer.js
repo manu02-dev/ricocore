@@ -1,5 +1,5 @@
 // RICOCORE — canvas renderer, particles and HUD. Draws in a 400-wide logical space.
-import { getCore, BRICK_COLORS } from './data.js';
+import { getCore, BRICK_COLORS, getModifier } from './data.js';
 
 const DISPLAY = '"Chakra Petch", "Arial Narrow", sans-serif';
 const BODY = '"Outfit", "Trebuchet MS", sans-serif';
@@ -185,6 +185,15 @@ export class Renderer {
     this._lastCoreX = null;
   }
 
+  /** Drops short-lived FX so the previous sector's bursts never leak into the next one. */
+  clearTransient() {
+    this.particles.length = 0;
+    this.texts.length = 0;
+    this.rings.length = 0;
+    this.bolts.length = 0;
+    this.flash = 0;
+  }
+
   setBanner(text, sub = '', opts = {}) {
     this.banner = {
       text,
@@ -290,12 +299,42 @@ export class Renderer {
         break;
       case 'brickhit': {
         const b = p.brick;
-        const col = b.boss ? '#ff6b86' : b.type === 'armored' ? '#ffb35c' : '#ffffff';
+        const col = b.boss ? '#ff6b86' : b.type === 'armored' ? '#ffb35c' : b.type === 'monolith' ? '#cfe0ff' : b.type === 'turret' ? '#ff8aa8' : b.type === 'reactor' ? '#d7a8ff' : '#ffffff';
         this.burst(p.x, p.y, col, b.boss ? 9 : 5, 60, 190, { life: 0.25, size: 1.8, gravity: 40, shape: 'spark' });
         this.ring(p.x, p.y, col, b.boss ? 34 : 18, 0.2, 2);
         if (b.boss) this.addShake(0.09);
         break;
       }
+      case 'chain':
+        this.addBolt(p.fromX, p.fromY, p.toX, p.toY, '#c3a0ff');
+        this.burst(p.toX, p.toY, '#c3a0ff', 5, 40, 140, { life: 0.24, size: 1.7, gravity: 0, shape: 'spark' });
+        break;
+      case 'ignite':
+        for (const b of p.bricks || []) {
+          this.burst(b.x, b.y, '#ff9a3d', 6, 30, 110, { life: 0.4, size: 1.8, gravity: -30, shape: 'spark', altColor: '#ffe08a' });
+        }
+        break;
+      case 'heal':
+        this.ring(p.x, p.y, '#7cf5b0', 40, 0.4, 3);
+        this.burst(p.x, p.y, '#7cf5b0', 14, 50, 190, { life: 0.5, size: 2.2, altColor: '#ffffff', gravity: -40, shape: 'spark' });
+        this.floatText(p.x, p.y - 8, '+1 LIFE', '#9dffc7', 16, { life: 0.9, vy: -46 });
+        break;
+      case 'supernova':
+        this.addFlash(0.5, '#ffd9f2');
+        this.addShake(0.7);
+        this.ring(p.x, p.y, '#ff7ad9', 380, 0.7, 8);
+        this.ring(p.x, p.y, '#ffffff', 240, 0.5, 4);
+        this.burst(p.x, p.y, '#ff7ad9', 56, 140, 560, { life: 0.75, size: 3.2, altColor: '#8ff8ff', gravity: 10, shape: 'spark' });
+        this.floatText(this.W / 2, this.fieldTop + 150, 'SUPERNOVA', '#ffd0f2', 24, { life: 1.1, vy: -22 });
+        break;
+      case 'turretfire':
+        this.burst(p.x, p.y, '#ff5b8a', 6, 20, 90, { angle: Math.PI / 2, spread: 1.2, life: 0.3, size: 2, gravity: 80 });
+        break;
+      case 'milestone':
+        this.addFlash(0.08, '#ffd166');
+        this.floatText(this.W / 2, this.fieldTop + 190, p.label, '#ffd166', 23, { life: 1.0, vy: -20 });
+        this.ring(this.W / 2, this.fieldTop + 190, '#ffd166', 90, 0.4, 2.5);
+        break;
       case 'brickdestroyed': {
         const b = p.brick;
         const col = this.brickColor(b);
@@ -409,6 +448,9 @@ export class Renderer {
     if (b.type === 'armored') return b.hp >= b.maxHp ? '#ff8a4c' : '#ffc35c';
     if (b.type === 'crystal') return '#52ecff';
     if (b.type === 'bomb') return '#ff9a3d';
+    if (b.type === 'monolith') return '#93a7d4';
+    if (b.type === 'turret') return '#ff4d7d';
+    if (b.type === 'reactor') return '#b06bff';
     return BRICK_PALETTE[b.row % BRICK_PALETTE.length];
   }
 
@@ -808,6 +850,54 @@ export class Renderer {
       ctx.beginPath();
       ctx.arc(x + w / 2 + 11.5, y + h / 2 - 6, 1.9 + pulse * 1.2, 0, Math.PI * 2);
       ctx.fill();
+    } else if (b.type === 'monolith') {
+      // Reinforced steel plate with rivets and a hard diamond core.
+      ctx.strokeStyle = 'rgba(8,12,30,0.62)';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + 4.5, y + 4.5, w - 9, h - 9);
+      ctx.fillStyle = 'rgba(8,12,30,0.55)';
+      for (const [rx, ry] of [[x + 8, y + 8], [x + w - 8, y + 8], [x + 8, y + h - 8], [x + w - 8, y + h - 8]]) {
+        ctx.beginPath();
+        ctx.arc(rx, ry, 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = 'rgba(255,255,255,0.9)';
+      traceDiamond(ctx, x + w / 2, y + h / 2, 5);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(10,16,40,0.6)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(x + w / 2, y + h / 2 - 5);
+      ctx.lineTo(x + w / 2, y + h / 2 + 5);
+      ctx.stroke();
+    } else if (b.type === 'turret') {
+      // Little cannon with a hot targeting eye.
+      const tp = 0.5 + 0.5 * Math.sin(t * 6 + b.id);
+      ctx.fillStyle = 'rgba(22,6,22,0.78)';
+      roundRect(ctx, x + w / 2 - 3.4, y + h / 2 + 1.2, 6.8, 8, 2);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(22,6,22,0.62)';
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(x + w / 2, y + h / 2 - 1.6, 4.8, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = `rgba(255,240,200,${0.55 + 0.45 * tp})`;
+      ctx.beginPath();
+      ctx.arc(x + w / 2, y + h / 2 - 1.6, 2.4 + tp, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (b.type === 'reactor') {
+      // Spinning containment cell.
+      ctx.save();
+      ctx.translate(x + w / 2, y + h / 2);
+      ctx.rotate(t * 1.6 + b.id);
+      ctx.strokeStyle = 'rgba(255,255,255,0.88)';
+      ctx.lineWidth = 1.7;
+      ctx.strokeRect(-5.2, -5.2, 10.4, 10.4);
+      ctx.fillStyle = 'rgba(255,255,255,0.85)';
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
     }
     ctx.restore();
 
@@ -820,6 +910,20 @@ export class Renderer {
     if (b.flash > 0.01) {
       roundRect(ctx, x, y, w, h, r);
       ctx.fillStyle = `rgba(255,255,255,${Math.min(0.88, b.flash * 0.85)})`;
+      ctx.fill();
+    }
+
+    // PYRE: burning bricks flicker and crackle until the fire dies out.
+    if (b.burn > 0) {
+      const fl = 0.5 + 0.5 * Math.sin(t * 22 + b.id * 1.7);
+      roundRect(ctx, x, y, w, h, r);
+      ctx.fillStyle = `rgba(255,${120 + Math.floor(fl * 70)},40,${0.22 + fl * 0.22})`;
+      ctx.fill();
+      ctx.strokeStyle = `rgba(255,190,90,${0.55 + fl * 0.4})`;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.fillStyle = `rgba(255,230,150,${0.6 + fl * 0.35})`;
+      traceBolt(ctx, x + w / 2, y - 1, 5);
       ctx.fill();
     }
   }
@@ -1618,6 +1722,12 @@ export class Renderer {
     ctx.font = HUD_FONT(600, 9);
     ctx.fillStyle = game.blueprint && game.blueprint.isBoss ? 'rgba(255,160,180,0.88)' : 'rgba(150,170,220,0.85)';
     spacedText(ctx, (game.blueprint ? game.blueprint.name : '').toUpperCase(), W / 2, top + 45, 1.7, 'center');
+    const mod = game.blueprint ? getModifier(game.blueprint.modifier) : null;
+    if (mod) {
+      ctx.font = HUD_FONT(700, 8.5);
+      ctx.fillStyle = rgba(mod.color, 0.95);
+      spacedText(ctx, mod.name, W / 2, top + 56, 1.5, 'center');
+    }
 
     // ---- Pause button (top-right) ----
     const pb = this.pauseButton;
@@ -1635,7 +1745,7 @@ export class Renderer {
     ctx.fill();
 
     // ---- Hearts + shields (left, row 2) ----
-    const heartY = top + 67;
+    const heartY = top + 67 + (mod ? 9 : 0);
     for (let i = 0; i < run.maxHearts; i++) {
       const hx = 28 + i * 19;
       traceHeart(ctx, hx, heartY, 8.2);

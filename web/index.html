@@ -22,7 +22,7 @@
     <!-- ============================== TITLE ============================== -->
     <section id="screen-title" class="screen screen-title is-active" data-screen="title" aria-label="Main menu">
       <header class="title-top">
-        <span class="micro brand-micro">RICOCORE <i>//</i> V1.0</span>
+        <span class="micro brand-micro">RICOCORE <i>//</i> V2.0</span>
         <button id="btn-master-audio" class="icon-pill" type="button" aria-label="Mute sound">
           <span id="master-audio-icon" class="icon"></span>
         </button>
@@ -55,6 +55,12 @@
         <button id="btn-play" class="btn btn-primary btn-play" type="button">
           <span id="play-icon" class="icon btn-play-icon"></span>
           <span class="btn-play-text"><span>PLAY</span><small id="play-core-label">NOVA CORE</small></span>
+          <span class="btn-play-arrow" aria-hidden="true">›</span>
+        </button>
+
+        <button id="btn-daily" class="btn btn-daily" type="button">
+          <span id="daily-icon" class="icon"></span>
+          <span class="daily-text"><span>DAILY RUN</span><small id="daily-best">NEW FIELD EVERY DAY</small></span>
           <span class="btn-play-arrow" aria-hidden="true">›</span>
         </button>
 
@@ -131,10 +137,12 @@
         <div class="help-notes">
           <h3>KNOW THE FIELD</h3>
           <ul>
-            <li><i class="dot dot-cyan"></i><b>Crystals</b> drop shards. Catch them with your core.</li>
-            <li><i class="dot dot-orange"></i><b>Armored bricks</b> take two hits. <b>Bombs</b> blast their neighbours.</li>
-            <li><i class="dot dot-pink"></i><b>Every fifth sector</b> is a boss. Hit the boss, swat its fire, and survive phase two.</li>
-            <li><i class="dot dot-lime"></i><b>Every cleared sector</b> lets you draft one of three mutations. Build something broken.</li>
+            <li><i class="dot dot-cyan"></i><b>Crystals</b> drop shards. <b>Reactors</b> burst into shards and a small blast.</li>
+            <li><i class="dot dot-orange"></i><b>Armored bricks</b> take extra hits. <b>Bombs</b> blast their neighbours.</li>
+            <li><i class="dot dot-pink"></i><b>Monoliths</b> ignore your orb. Crack them with blasts, arc lightning or Overdrive. <b>Turrets</b> fire slow shots you can dodge or swat.</li>
+            <li><i class="dot dot-orange"></i><b>Sector modifiers</b> from sector 3 twist the rules: faster Overdrive, richer shards, faster orbs and more.</li>
+            <li><i class="dot dot-lime"></i><b>Every fifth sector</b> is a boss with its own attack patterns. <b>Every cleared sector</b> lets you draft one of three mutations.</li>
+            <li><i class="dot dot-cyan"></i><b>Daily Run</b> gives everyone the same field for one day. Set your best score, then beat it tomorrow.</li>
           </ul>
         </div>
         <div class="help-actions">

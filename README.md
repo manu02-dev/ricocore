@@ -10,7 +10,7 @@ Fully offline. No accounts, no ads, no analytics, no nonsense.
 
 **Fastest way on your phone:** open the download page at **[ricocore-0k8qnl-preview.freebuff.site/download](https://ricocore-0k8qnl-preview.freebuff.site/download)** and tap **Download APK**.
 
-Prefer this repo? Grab **[dist/Ricocore-v1.0.0.apk](dist/Ricocore-v1.0.0.apk)** directly (1.1 MB, SHA-256 `df53aba2853e68ba40c9adecc746d2535f90b11630dd502651440b0b223c09dd`).
+Prefer this repo? Grab **[dist/Ricocore-v2.0.0.apk](dist/Ricocore-v2.0.0.apk)** directly (1.1 MB, SHA-256 `57808f35d2c731708a9e0ce0d1d5775690f724460c5c1667ce6248d6da36b92c`).
 
 1. Tap **Download APK**. If Chrome warns about this file type, choose **Download anyway**.
 2. Open the downloaded file. When Android asks, allow your browser to install unknown apps, then tap **Install**.
@@ -25,22 +25,33 @@ The app requests only the **Vibrate** permission for haptics. It has no internet
 - **Move** — drag anywhere in the lower field. Your core follows your thumb.
 - **Aim and launch** — when the orb waits on your core, drag in the upper field. A dotted line previews every bounce. Release to fire.
 - **Catch** — meet the orb with your core to send it back. If it falls past you, you lose a heart.
-- **Chain** — break bricks quickly to build a combo. Every 5 hits raises your score multiplier. Let the timer run dry and the chain resets.
+- **Chain** — break bricks quickly to build a combo. Every 5 hits raises your score multiplier. Let the timer run dry and the chain resets. Every 10 hits fires a milestone callout.
 - **Overdrive** — every hit charges the meter. At 100%, tap the bolt button. Overdrive doubles score and damage, speeds the orb up, pierces bricks, and burns boss fire.
-- **Crystals** — catch falling shards with your core. Shards are banked at the end of the run and buy permanent upgrades.
+- **Shards** — catch falling shards with your core. Shards are banked at the end of the run and buy permanent upgrades.
 - **Mutate** — every cleared sector offers 1 of 3 upgrades. Stack them into a build.
+- **Daily Run** — one date-seeded field for everyone. Your best daily score is saved for that day only.
 - **Bosses** — every fifth sector opens a boss gate. Hit the boss, swat its fire, survive phase two, or break its guard core and clear the whole grid at once.
+
+## Know the field
+
+- **Crystals** drop shards. **Reactors** burst into shards and a small blast. **Bombs** blast their neighbours. **Armored** bricks take extra hits.
+- **Monoliths** ignore plain orb hits. Crack them with bombs, reactors, arc lightning, Tesla bolts, supernova or Overdrive.
+- **Turrets** fire slow shots at your core. Dodge them or swat them with an orb.
+- **Sector modifiers** start at sector 3 and rotate: Surge Storm (faster Overdrive charge), Rush Hour (faster orbs, +15% score), Shard Rain (+50% shards), Fury (richer combos, faster decay), Glass Field (weaker armor, +10% score).
+- **Bosses** get new attack patterns with every tier: straight volleys, aim-leading shots and three-way spreads, all faster in phase two.
 
 ## What is inside
 
-- **4 cores, each a different game**
+- **6 cores, each a different game**
   - **NOVA** — the all-rounder. Three hearts, balanced everything.
   - **VESPER** — twin-star gunner. Extra orb on every serve, +10% score, two hearts.
   - **TITAN** — immovable bulwark. Four hearts and a 30% wider core.
   - **WRAITH** — glass assassin. 30% of hits pierce straight through, +15% score.
-- **14 mutations** with common, rare, and epic drafts: Twin Flare, Heavy Core, Wide Core, Shatter, Volt Core, Scavenger, Extra Heart, Magnet Core, Critical Mass, Aegis, Overclock, Tesla Link, Fission, and repeatable Surge.
-- **5 permanent Lab perks** — extra starting heart, score tuning, shard lens, prime charge, and a once-per-run Second Wind revive.
-- **Endless sectors** with a fresh seeded layout every run, five hand-tuned brick patterns, health pickups, armored bricks, bombs, shards, and a boss every fifth sector.
+  - **VORTEX** — storm engine. Starts with Critical Mass and 35% Overdrive charge, +12% score.
+  - **JUGGERNAUT** — walking siege. Starts with Heavy Core and Fission, four hearts, a 40% wider core, +15% score.
+- **22 mutations** across common, rare, epic and mythic drafts: Twin Flare, Heavy Core, Wide Core, Shatter, Volt Core, Scavenger, Extra Heart, Magnet Core, Critical Mass, Aegis, Overclock, Tesla Link, Fission, repeatable Surge, Arc Lash, Pyre, Gravity Well, Leech Core, Shard Bloom, Supernova, Frenzy and Berserk.
+- **7 permanent Lab perks** — extra starting heart, score tuning, shard lens, prime charge, Second Wind revive, Deflection Matrix (wider core) and Armory Link (free starting mutations).
+- **Endless sectors** with 16 hand-tuned brick layouts, five rotating sector modifiers, shard pickups, and eight named bosses every fifth sector.
 - **Procedural audio** — synthwave score and every sound effect are generated live in WebAudio. No audio files to download.
 - **Haptics** — light taps on paddle hits, a thump on breaks and Overdrive, and a long buzz on a lost heart.
 - **Built for phones** — true portrait play, safe-area aware, no zoom, no text selection, hardware back button support, pause on app switch, and an immersive full-screen view.
@@ -79,7 +90,7 @@ The phone layout fills the window; on a desktop browser use a narrow, tall windo
 ## Tests
 
 ```bash
-npm test             # 23 engine/storage tests, including 12-seed autopilot fuzz runs
+npm test             # 33 engine/storage tests, including 12-seed autopilot fuzz runs
 npm run check        # syntax checks for every module + the test suite
 ```
 
@@ -95,7 +106,7 @@ cd android
 # APK lands at android/app/build/outputs/apk/release/app-release.apk
 ```
 
-Or run `npm run apk` from the repo root to build and copy the signed APK into `dist/Ricocore-v1.0.0.apk`. If your SDK lives somewhere non-standard, set `ANDROID_HOME`.
+Or run `npm run apk` from the repo root to build and copy the signed APK into `dist/Ricocore-v2.0.0.apk`. If your SDK lives somewhere non-standard, set `ANDROID_HOME`.
 
 ## Signing
 
